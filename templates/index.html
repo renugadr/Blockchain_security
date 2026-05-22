@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BESCMF – Complete Dashboard</title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.1.min.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { background:#0a0e27; font-family:'Segoe UI', monospace; padding:25px; color:#e0e0e0; }
+        .container { max-width:1300px; margin:0 auto; background:#11162e; border-radius:24px; padding:25px; border:1px solid #2a3f6e; }
+        h1 { text-align:center; color:#00e0ff; border-bottom:2px solid #00e0ff; display:inline-block; width:100%; padding-bottom:10px; margin-bottom:25px; }
+        h2 { color:#00e0ff; margin-bottom:15px; font-size:1.3rem; }
+        .panel { background:#0c1130; border-radius:18px; padding:20px; margin-bottom:30px; border-left:5px solid #00e0ff; box-shadow:0 4px 12px rgba(0,0,0,0.3); }
+        .panel-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px; }
+        button { background:#1e2a4a; border:none; color:white; padding:10px 18px; border-radius:40px; cursor:pointer; font-weight:bold; transition:0.2s; margin:5px; }
+        button:hover { background:#00e0ff; color:#0a0e27; box-shadow:0 0 8px #00e0ff; }
+        .result-area { margin-top:15px; padding:12px; background:#0a0e27; border-radius:16px; min-height:60px; }
+        table { width:100%; border-collapse:collapse; margin-top:8px; }
+        th, td { text-align:left; padding:8px; border-bottom:1px solid #2a3f6e; }
+        .threat { color:#ff6b6b; font-weight:bold; }
+        .normal { color:#6bff9e; }
+        .block { background:#0f1638; margin:12px 0; padding:12px; border-radius:14px; border:1px solid #2a4c7a; font-size:0.85rem; }
+        .hash { color:#00e0ff; word-break:break-all; }
+        .status-msg { margin:8px 0; font-size:0.9rem; }
+        .flex-grid { display:flex; gap:20px; flex-wrap:wrap; }
+        .flex-grid > div { flex:1; min-width:250px; }
+        pre { background:#0f1638; padding:10px; border-radius:10px; overflow-x:auto; font-size:0.7rem; }
+        hr { border-color:#2a3f6e; margin:15px 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🔐 BESCMF – Blockchain Enabled Secure Community Mining</h1>
+
+    <!-- ==================== PANEL 1: UPLOAD ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>📂 1. Upload Dataset</h2>
+        </div>
+        <input type="file" id="file-input" accept=".csv,.xlsx" style="margin-bottom:15px;">
+        <button id="upload-btn">Upload</button>
+        <div id="upload-status" class="status-msg"></div>
+        <div id="upload-preview" class="result-area"></div>
+    </div>
+
+    <!-- ==================== PANEL 2: PREPROCESS (PCA) ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>🧹 2. Preprocess (PCA + Min‑Max)</h2>
+            <button id="preprocess-btn">Run Preprocessing</button>
+        </div>
+        <div id="preprocess-result" class="result-area">Not yet run.</div>
+    </div>
+
+    <!-- ==================== PANEL 3: FEATURE SELECTION ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>🎯 3. Pick Important Features (PSO proxy)</h2>
+            <button id="features-btn">Select Features</button>
+        </div>
+        <div id="features-result" class="result-area">Not yet run.</div>
+    </div>
+
+    <!-- ==================== PANEL 4: TRAIN MODEL ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>🤖 4. Train FORT‑GAN (Model Comparison)</h2>
+            <button id="train-btn">Train Models</button>
+        </div>
+        <div id="train-result" class="result-area">Not yet run.</div>
+    </div>
+
+    <!-- ==================== PANEL 5: THREAT DETECTION ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>🔍 5. Threat Detection + Encryption</h2>
+            <button id="detect-btn">Detect Threats</button>
+        </div>
+        <div id="detect-result" class="result-area">Not yet run.</div>
+    </div>
+
+    <!-- ==================== PANEL 6: BLOCKCHAIN ==================== -->
+    <div class="panel">
+        <div class="panel-header">
+            <h2>⛓️ 6. Blockchain Operations</h2>
+            <div>
+                <button id="add-block-btn">Store in Blockchain (PoW)</button>
+                <button id="view-chain-btn">Refresh Ledger</button>
+                <button id="verify-keys-btn">Verify Keys</button>
+                <button id="tamper-btn">⚠️ Tamper Test</button>
+            </div>
+        </div>
+        <div id="blockchain-result" class="result-area"></div>
+        <div id="ledger-area" class="result-area" style="margin-top:15px;">
+            <h3>📜 Current Ledger</h3>
+            <div id="ledger-list"></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // Helper to show result in a panel
+    function setResult(panelId, content, isError = false) {
+        $(`#${panelId}`).html(isError ? `<span style="color:#ff6b6b;">${content}</span>` : content);
+    }
+
+    // Load blockchain ledger
+    function loadLedger() {
+        $.get('/get_chain', function(data) {
+            let html = '';
+            for (let b of data.chain) {
+                html += `<div class="block">
+                            <strong>Block #${b.index}</strong> (Nonce: ${b.nonce})<br>
+                            Hash: <span class="hash">${b.hash}</span><br>
+                            Previous: ${b.previous_hash.substring(0,45)}...<br>
+                            📦 ${b.transactions.length} encrypted transaction(s)
+                         </div>`;
+            }
+            $('#ledger-list').html(html || 'No blocks yet.');
+        }).fail(() => $('#ledger-list').html('<span style="color:#ff6b6b;">Failed to load ledger.</span>'));
+    }
+
+    // --- 1. UPLOAD ---
+    $('#upload-btn').click(function() {
+        let file = $('#file-input')[0].files[0];
+        if (!file) { setResult('upload-status', 'Select a file first', true); return; }
+        let fd = new FormData();
+        fd.append('file', file);
+        $('#upload-status').html('Uploading...');
+        $.ajax({
+            url: '/upload', type: 'POST', data: fd, processData: false, contentType: false,
+            success: function(d) {
+                if (d.error) { setResult('upload-status', d.error, true); return; }
+                $('#upload-status').html(`✅ Uploaded: ${d.rows} rows, ${d.cols} cols. Target: ${d.target}`);
+                let stats = '<pre>' + JSON.stringify(d.stats, null, 2) + '</pre>';
+                setResult('upload-preview', stats);
+            },
+            error: () => setResult('upload-status', 'Upload failed', true)
+        });
+    });
+
+    // --- 2. PREPROCESS ---
+    $('#preprocess-btn').click(function() {
+        $.post('/preprocess', JSON.stringify({n_components:5}), function(data) {
+            if (data.error) { setResult('preprocess-result', data.error, true); return; }
+            let html = '<h4>📊 Explained Variance</h4><div id="pcaChart"></div>';
+            setResult('preprocess-result', html);
+            let trace = { x: data.variance.map((_,i)=>`PC${i+1}`), y: data.variance, type:'bar', marker:{color:'#00e0ff'} };
+            Plotly.newPlot('pcaChart', [trace], {paper_bgcolor:'#0a0e27', plot_bgcolor:'#0a0e27'});
+        }).fail(() => setResult('preprocess-result', 'Preprocess failed', true));
+    });
+
+    // --- 3. FEATURE SELECTION ---
+    $('#features-btn').click(function() {
+        $.post('/feature_selection', function(data) {
+            if (data.error) { setResult('features-result', data.error, true); return; }
+            let html = '<h4>📈 Feature Importance</h4><div id="impChart"></div>';
+            setResult('features-result', html);
+            let imp = data.importance;
+            let trace = { x: imp.map(d=>d.feature), y: imp.map(d=>d.importance), type:'bar', marker:{color:'#00e0ff'} };
+            Plotly.newPlot('impChart', [trace], {paper_bgcolor:'#0a0e27', plot_bgcolor:'#0a0e27'});
+        }).fail(() => setResult('features-result', 'Feature selection failed', true));
+    });
+
+    // --- 4. TRAIN ---
+    $('#train-btn').click(function() {
+        $.post('/train_compare', function(data) {
+            if (data.error) { setResult('train-result', data.error, true); return; }
+            let html = '<h4>🤖 Model Performance</h4><table><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr>';
+            data.comparison.forEach(m => {
+                html += `<tr><td>${m.name}</td><td>${(m.accuracy*100).toFixed(2)}%</td><td>${m.precision.toFixed(4)}</td><td>${m.recall.toFixed(4)}</td><td>${m.f1.toFixed(4)}</td></tr>`;
+            });
+            html += `</table><div class="flex-grid"><div><h4>Learning Curve</h4><div id="lcChart"></div></div><div><h4>Calibration</h4><div id="calChart"></div></div></div>`;
+            setResult('train-result', html);
+            let lc = data.learning_curve;
+            Plotly.newPlot('lcChart', [
+                {x: lc.train_sizes, y: lc.train_mean, mode:'lines+markers', name:'Train'},
+                {x: lc.train_sizes, y: lc.test_mean, mode:'lines+markers', name:'Validation'}
+            ], {paper_bgcolor:'#0a0e27', plot_bgcolor:'#0a0e27'});
+            let cal = data.calibration;
+            Plotly.newPlot('calChart', [
+                {x: cal.bin_centers, y: cal.actual_frac, mode:'markers+lines', name:'Actual'},
+                {x:[0,1], y:[0,1], mode:'lines', name:'Perfect', line:{dash:'dash'}}
+            ], {paper_bgcolor:'#0a0e27', plot_bgcolor:'#0a0e27'});
+        }).fail(() => setResult('train-result', 'Training failed', true));
+    });
+
+    // --- 5. DETECTION & ENCRYPTION ---
+    let storedProbs = null, storedEncrypted = null;
+    $('#detect-btn').click(function() {
+        $.post('/detect', function(data) {
+            if (data.error) { setResult('detect-result', data.error, true); return; }
+            storedProbs = data.probabilities;
+            storedEncrypted = data.encrypted_list;
+            let threats = storedProbs.filter(p=>p>0.5).length;
+            let html = `<p>Total: ${storedProbs.length} | Threats: ${threats} | Normals: ${storedProbs.length-threats}</p>
+                        <table><tr><th>Sample</th><th>Probability</th><th>Label</th></tr>`;
+            for (let i=0; i<Math.min(15, storedProbs.length); i++) {
+                let label = storedProbs[i] > 0.5 ? 'Threat' : 'Normal';
+                html += `<tr><td>${i+1}</td><td>${storedProbs[i].toFixed(4)}</td><td class="${label==='Threat'?'threat':'normal'}">${label}</td></tr>`;
+            }
+            html += `</table><button id="showEncBtn">🔒 Show Encrypted (first 5)</button><div id="encryptedBox"></div>`;
+            setResult('detect-result', html);
+            $('#showEncBtn').off('click').on('click', function() {
+                $('#encryptedBox').html('<pre>'+JSON.stringify(storedEncrypted.slice(0,5), null, 2)+'</pre>');
+            });
+        }).fail(() => setResult('detect-result', 'Detection failed. Train model first.', true));
+    });
+
+    // --- 6. BLOCKCHAIN ACTIONS ---
+    $('#add-block-btn').click(function() {
+        $.post('/add_block', function(data) {
+            if (data.error) { setResult('blockchain-result', data.error, true); return; }
+            setResult('blockchain-result', `✅ Block #${data.block_index} added! Hash: ${data.block_hash.substring(0,25)}... Nonce: ${data.nonce}`);
+            loadLedger();
+        }).fail(() => setResult('blockchain-result', 'Add block failed. Run detection first.', true));
+    });
+
+    $('#view-chain-btn').click(function() {
+        loadLedger();
+        setResult('blockchain-result', 'Ledger refreshed.');
+    });
+
+    $('#verify-keys-btn').click(function() {
+        $.post('/verify_keys', function(data) {
+            setResult('blockchain-result', `${data.message}<br>Public key preview: ${data.public_key_preview}`);
+        }).fail(() => setResult('blockchain-result', 'Key verification failed', true));
+    });
+
+    $('#tamper-btn').click(function() {
+        $.ajax({
+            url: '/tamper_test',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({block_index: 1}),
+            success: function(data) {
+                setResult('blockchain-result', `Original hash: ${data.original_hash}<br>Tampered hash: ${data.new_hash}<br>Chain valid? ${data.valid ? 'Yes (tamper not persisted)' : 'No – integrity broken'}`);
+            },
+            error: () => setResult('blockchain-result', 'Tamper test failed. Add at least one block first.', true)
+        });
+    });
+
+    // Initial ledger load
+    loadLedger();
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# Navigate to your project folder
+cd C:\Users\UNITED\Documents\security\code\bescmf_demo
+
+# Create a virtual environment using Python 3.10
+& "C:\Users\UNITED\AppData\Local\Programs\Python\Python310\python.exe" -m venv venv
+
+# Activate the venv
+.\venv\Scripts\Activate.ps1
+# If you get execution policy error, run first:
+# Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+
+# Install requirements
+& ".\venv\Scripts\python.exe" -m pip install --upgrade pip setuptools wheel
+& ".\venv\Scripts\pip.exe" install -r requirements.txt
+
+# Run the app
+& ".\venv\Scripts\python.exe" app.py
+
+
+
+
+
+
+
+
+cd C:\Users\UNITED\Documents\security\code\bescmf_demo
+venv\Scripts\activate.bat
+
+python app.py
